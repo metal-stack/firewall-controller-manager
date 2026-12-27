@@ -126,6 +126,11 @@ func significantFirewallStatusChange(o, n v2.FirewallStatus) bool {
 		return true
 	}
 
+	// the set controller waits for this confirmation before it assigns further distances
+	if o.ControllerStatus != nil && n.ControllerStatus != nil && o.ControllerStatus.ActualDistance != n.ControllerStatus.ActualDistance {
+		return true
+	}
+
 	if !cmp.Equal(o.Conditions, n.Conditions, cmpopts.IgnoreFields(v2.Condition{}, "Message", "LastUpdateTime", "LastTransitionTime")) {
 		return true
 	}

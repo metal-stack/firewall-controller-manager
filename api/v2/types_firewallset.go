@@ -27,6 +27,16 @@ func FirewallManagedByTag() string {
 	return fmt.Sprintf("%s=%s", FirewallControllerManagedByAnnotation, FirewallControllerManager)
 }
 
+// DistanceNotCheckingReason is the reason of the FirewallDistanceConfigured condition if the distance has no effect on a firewall.
+const DistanceNotCheckingReason = "NotChecking"
+
+// IsDistanceUnsupported returns true if the firewall-controller does not support distances or if the firewall has none.
+func IsDistanceUnsupported(fw *Firewall) bool {
+	cond := fw.Status.Conditions.Get(FirewallDistanceConfigured)
+
+	return cond != nil && cond.Reason == DistanceNotCheckingReason
+}
+
 func (f FirewallDistance) Pointer() *FirewallDistance {
 	return &f
 }

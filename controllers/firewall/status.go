@@ -151,7 +151,7 @@ func SetFirewallStatusFromMonitor(fw *v2.Firewall, mon *v2.FirewallMonitor) {
 		cond = v2.NewCondition(v2.FirewallControllerSeedConnected, v2.ConditionTrue, "NotChecking", "Not checking controller seed connection due to firewall annotation.")
 		fw.Status.Conditions.Set(cond)
 
-		cond = v2.NewCondition(v2.FirewallDistanceConfigured, v2.ConditionTrue, "NotChecking", "Not checking distance due to firewall annotation.")
+		cond = v2.NewCondition(v2.FirewallDistanceConfigured, v2.ConditionTrue, v2.DistanceNotCheckingReason, "Not checking distance due to firewall annotation.")
 		fw.Status.Conditions.Set(cond)
 
 		if isProvisioned(fw) {
@@ -230,7 +230,7 @@ func SetFirewallStatusFromMonitor(fw *v2.Firewall, mon *v2.FirewallMonitor) {
 
 	// Check if the firewall-controller has reconciled the distance
 	if !mon.ControllerStatus.DistanceSupported {
-		cond := v2.NewCondition(v2.FirewallDistanceConfigured, v2.ConditionTrue, "NotChecking", "Controller does not support distance reconciliation.")
+		cond := v2.NewCondition(v2.FirewallDistanceConfigured, v2.ConditionTrue, v2.DistanceNotCheckingReason, "Controller does not support distance reconciliation.")
 		fw.Status.Conditions.Set(cond)
 	} else if fw.Distance == connection.ActualDistance {
 		cond := v2.NewCondition(v2.FirewallDistanceConfigured, v2.ConditionTrue, "Configured", fmt.Sprintf("Controller has configured the specified distance %d.", fw.Distance))
