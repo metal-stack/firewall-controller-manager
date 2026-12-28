@@ -7,6 +7,7 @@ import (
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -73,7 +74,7 @@ func (g *GenericController[O]) logger(req ctrl.Request) logr.Logger {
 	return g.l.WithValues("name", req.Name, "namespace", req.Namespace)
 }
 
-func (g GenericController[O]) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (g GenericController[O]) Reconcile(ctx context.Context, req ctrl.Request) (result ctrl.Result, reconcileErr error) {
 	if req.Namespace != g.namespace { // should already be filtered out through predicate, but we will check anyway
 		return ctrl.Result{}, nil
 	}
@@ -141,24 +142,29 @@ func (g GenericController[O]) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, nil
 	}
 
-	var statusErr error
-
 	if g.hasStatus {
 		defer func() {
 			log.Info("updating status")
-			obj := g.reconciler.New()
 
-			statusErr = g.c.Get(ctx, req.NamespacedName, obj, &client.GetOptions{})
-			if statusErr != nil {
-				log.Error(statusErr, "unable to fetch resource before status update")
-				return
-			}
+			// the resource may be modified concurrently, e.g. by the controller of the owning resource
+			err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+				obj := g.reconciler.New()
 
-			g.reconciler.SetStatus(o, obj)
+				if err := g.c.Get(ctx, req.NamespacedName, obj, &client.GetOptions{}); err != nil {
+					return err
+				}
 
-			statusErr = g.c.Status().Update(ctx, obj)
-			if statusErr != nil {
-				log.Error(statusErr, "status could not be updated")
+				g.reconciler.SetStatus(o, obj)
+
+				return g.c.Status().Update(ctx, obj)
+			})
+			if err != nil {
+				log.Error(err, "status could not be updated")
+
+				// without the error, the status would get lost until the next reconciliation
+				if reconcileErr == nil && !apierrors.IsNotFound(err) {
+					result, reconcileErr = ctrl.Result{}, fmt.Errorf("unable to update status: %w", err)
+				}
 			}
 		}()
 	}
@@ -200,7 +206,7 @@ func (g GenericController[O]) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
-	return ctrl.Result{}, statusErr
+	return ctrl.Result{}, nil
 }
 
 type ItemGetter[O client.ObjectList, E metav1.Object] func(O) []E
