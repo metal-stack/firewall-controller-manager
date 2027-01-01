@@ -1,6 +1,8 @@
 package set
 
 import (
+	"slices"
+
 	v2 "github.com/metal-stack/firewall-controller-manager/api/v2"
 	"github.com/metal-stack/metal-lib/pkg/pointer"
 )
@@ -156,6 +158,12 @@ func hasConfirmed(fw *v2.Firewall, distance v2.FirewallDistance) bool {
 
 func connected(fw *v2.Firewall) bool {
 	return pointer.SafeDeref(fw.Status.Conditions.Get(v2.FirewallControllerConnected)).Status == v2.ConditionTrue
+}
+
+// blocksStandby returns true if another firewall must not be added because an existing one is known to ignore its distance.
+// Firewalls that have not reported anything yet do not block, such that all firewalls of a new set are created at once.
+func blocksStandby(fws []*v2.Firewall) bool {
+	return slices.ContainsFunc(fws, func(fw *v2.Firewall) bool { return !distanceSupported(fw) })
 }
 
 // distanceSupported returns false if the firewall-controller does not support distances or if there is none.

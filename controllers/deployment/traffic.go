@@ -22,6 +22,7 @@ const (
 //  2. The latest set gets the shortest distance.
 //
 // Every step waits until the firewalls have confirmed their distance. Until then, a requeue error is returned.
+// If an old firewall does not release the traffic, the second step is left to the reconciliation after its deletion.
 func (c *controller) moveTraffic(r *controllers.Ctx[*v2.FirewallDeployment], oldSets []*v2.FirewallSet, latestSet *v2.FirewallSet) error {
 	oldSets = slices.DeleteFunc(slices.Clone(oldSets), func(set *v2.FirewallSet) bool {
 		return set.DeletionTimestamp != nil
@@ -52,10 +53,10 @@ func (c *controller) moveTraffic(r *controllers.Ctx[*v2.FirewallDeployment], old
 		}
 	}
 
-	if slices.ContainsFunc(oldFirewalls, func(fw *v2.Firewall) bool {
-		return !v2.IsDistanceUnsupported(fw) && !hasDistance(fw, v2.FirewallLongestDistance)
-	}) {
-		// the firewall may still attract traffic with the shortest distance, so the latest set can only get it after the deletion
+	if slices.ContainsFunc(oldFirewalls, func(fw *v2.Firewall) bool { return !hasDistance(fw, v2.FirewallLongestDistance) }) {
+		// The firewall may still attract traffic with the shortest distance, so the latest set can only get it after the
+		// deletion. This is always the case for firewalls that do not support distances. The latest set takes over with its
+		// longer distance as soon as the old firewalls are gone.
 		r.Log.Info("not all old firewalls have confirmed their distance, deleting them before the latest set gets the shortest distance")
 		return nil
 	}

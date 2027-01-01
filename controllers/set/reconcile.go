@@ -60,7 +60,11 @@ func (c *controller) Reconcile(r *controllers.Ctx[*v2.FirewallSet]) error {
 
 	currentAmount := len(ownedFirewalls)
 
-	if currentAmount < r.Target.Spec.Replicas {
+	if currentAmount < r.Target.Spec.Replicas && blocksStandby(ownedFirewalls) {
+		// both firewalls would attract traffic, which breaks the connections of the cluster
+		r.Log.Info("not adding a standby because an existing firewall does not support distances", "current", currentAmount, "want", r.Target.Spec.Replicas)
+		c.recorder.Eventf(r.Target, nil, corev1.EventTypeWarning, "StandbyBlocked", "creating firewall", "not adding a standby because an existing firewall does not support distances, update the firewall-controller first")
+	} else if currentAmount < r.Target.Spec.Replicas {
 		r.Log.Info("scale up", "current", currentAmount, "want", r.Target.Spec.Replicas)
 
 		for i := currentAmount; i < r.Target.Spec.Replicas; i++ {

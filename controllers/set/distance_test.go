@@ -25,6 +25,26 @@ func testFirewall(spec, actual v2.FirewallDistance, isConnected bool) *v2.Firewa
 	}
 }
 
+func Test_blocksStandby(t *testing.T) {
+	unsupported := testFirewall(0, 0, true)
+	unsupported.Status.Conditions.Set(v2.NewCondition(v2.FirewallDistanceConfigured, v2.ConditionTrue, v2.DistanceNotCheckingReason, ""))
+
+	for name, tt := range map[string]struct {
+		fws  []*v2.Firewall
+		want bool
+	}{
+		"no firewall":                {want: false},
+		"just created":               {fws: []*v2.Firewall{{}}, want: false},
+		"distance supported":         {fws: []*v2.Firewall{testFirewall(0, 0, true)}, want: false},
+		"distance not supported":     {fws: []*v2.Firewall{unsupported}, want: true},
+		"one of them not supporting": {fws: []*v2.Firewall{testFirewall(0, 0, true), unsupported}, want: true},
+	} {
+		if got := blocksStandby(tt.fws); got != tt.want {
+			t.Errorf("%s: blocksStandby() = %v, want %v", name, got, tt.want)
+		}
+	}
+}
+
 func Test_nextDistances(t *testing.T) {
 	unsupported := testFirewall(0, 0, true)
 	unsupported.Status.Conditions.Set(v2.NewCondition(v2.FirewallDistanceConfigured, v2.ConditionTrue, v2.DistanceNotCheckingReason, ""))
