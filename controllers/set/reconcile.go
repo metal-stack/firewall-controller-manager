@@ -48,6 +48,7 @@ func (c *controller) Reconcile(r *controllers.Ctx[*v2.FirewallSet]) error {
 		distance := distances[i]
 
 		fw.Distance = distance
+		fw.Replicas = r.Target.Spec.Replicas
 
 		err = c.c.GetSeedClient().Update(r.Ctx, fw, &client.UpdateOptions{})
 		if err != nil {
@@ -142,6 +143,7 @@ func (c *controller) createFirewall(r *controllers.Ctx[*v2.FirewallSet], distanc
 		ObjectMeta: *meta,
 		Spec:       r.Target.Spec.Template.Spec,
 		Distance:   distance,
+		Replicas:   r.Target.Spec.Replicas,
 	}
 
 	err = c.c.GetSeedClient().Create(r.Ctx, fw, &client.CreateOptions{})

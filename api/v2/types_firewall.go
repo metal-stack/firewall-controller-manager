@@ -42,6 +42,11 @@ type Firewall struct {
 	// Distance defines the as-path length of a firewall.
 	// This field is typically orchestrated by the deployment controller.
 	Distance FirewallDistance `json:"distance"`
+
+	// Replicas is the amount of firewalls that the firewall set of this firewall should have.
+	// With more than one, the firewall-controller preserves the source ports of connections with a static egress ip, such
+	// that they survive a failover. This field is orchestrated by the set controller.
+	Replicas int `json:"replicas,omitempty"`
 }
 
 // FirewallSpec defines parameters for the firewall creation along with configuration for the firewall-controller.

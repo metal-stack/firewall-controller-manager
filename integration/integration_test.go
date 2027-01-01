@@ -922,6 +922,7 @@ var _ = Context("integration test", Ordered, func() {
 						It("should apply another distance step without replacing the firewall", func() {
 							Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(fw), fw)).To(Succeed())
 							Expect(fw.Spec.DistanceStep).To(Equal(v2.FirewallDefaultDistanceStep))
+							Expect(fw.Replicas).To(Equal(1))
 
 							deploy := &v2.FirewallDeployment{}
 							Expect(retry.RetryOnConflict(retry.DefaultRetry, func() error {
