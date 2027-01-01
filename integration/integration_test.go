@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/stretchr/testify/mock"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	corev1 "k8s.io/api/core/v1"
@@ -916,6 +917,30 @@ var _ = Context("integration test", Ordered, func() {
 								return set.Spec.Distance
 							}).Within(5 * time.Second).ProbeEvery(interval).Should(Equal(v2.FirewallShortestDistance))
 							Expect(set.Spec.Distance).To(Equal(v2.FirewallShortestDistance))
+						})
+
+						It("should apply another distance step without replacing the firewall", func() {
+							Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(fw), fw)).To(Succeed())
+							Expect(fw.Spec.DistanceStep).To(Equal(v2.FirewallDefaultDistanceStep))
+
+							deploy := &v2.FirewallDeployment{}
+							Expect(retry.RetryOnConflict(retry.DefaultRetry, func() error {
+								if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(deployment()), deploy); err != nil {
+									return err
+								}
+								deploy.Spec.Template.Spec.DistanceStep = v2.FirewallMaxDistanceStep
+								return k8sClient.Update(ctx, deploy)
+							})).To(Succeed())
+
+							Eventually(func() uint8 {
+								Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(fw), fw)).To(Succeed())
+								return fw.Spec.DistanceStep
+							}, 15*time.Second, interval).Should(Equal(v2.FirewallMaxDistanceStep))
+
+							sets := &v2.FirewallSetList{}
+							Expect(k8sClient.List(ctx, sets, client.InNamespace(namespaceName))).To(Succeed())
+							Expect(sets.Items).To(HaveLen(1))
+							Expect(sets.Items[0].Name).To(Equal(set.Name))
 						})
 					})
 				})

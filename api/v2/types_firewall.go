@@ -76,6 +76,12 @@ type FirewallSpec struct {
 	// EgressRules contains egress rules configured for this firewall.
 	EgressRules []EgressRuleSNAT `json:"egressRules,omitempty"`
 
+	// DistanceStep is the amount of hops by which the firewall-controller extends the as-path per distance.
+	// It depends on the topology of the partition: 1 is sufficient if all firewalls of a cluster are in the same rack,
+	// 5 if they are in different racks and 9 if they are in different pods that are connected by super-spines.
+	// It has no effect on the longest distance, which always has the same as-path length. Defaults to 5.
+	DistanceStep uint8 `json:"distanceStep,omitempty"`
+
 	// Interval on which rule reconciliation by the firewall-controller should happen.
 	Interval string `json:"interval,omitempty"`
 	// DryRun if set to true, firewall rules are not applied. For devel-purposes only.

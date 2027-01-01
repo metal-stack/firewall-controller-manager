@@ -146,6 +146,9 @@ func defaultFirewallSpec(f *v2.FirewallSpec) {
 	if f.Interval == "" {
 		f.Interval = DefaultFirewallReconcileInterval
 	}
+	if f.DistanceStep == 0 {
+		f.DistanceStep = v2.FirewallDefaultDistanceStep
+	}
 }
 
 func getSSHPublicKey(ctx context.Context, seedClient client.Client, secretName, namespace string) (string, error) {

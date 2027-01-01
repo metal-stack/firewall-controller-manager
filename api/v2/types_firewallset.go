@@ -14,6 +14,13 @@ const (
 	FirewallRollingUpdateSetDistance = FirewallDistance(3)
 	FirewallLongestDistance          = FirewallDistance(8)
 
+	// FirewallMinDistanceStep is the lowest amount of additional hops per distance.
+	FirewallMinDistanceStep = uint8(1)
+	// FirewallMaxDistanceStep is the highest amount of additional hops per distance.
+	FirewallMaxDistanceStep = uint8(9)
+	// FirewallDefaultDistanceStep is sufficient if the firewalls of a cluster are placed in different racks.
+	FirewallDefaultDistanceStep = uint8(5)
+
 	// FirewallMaxReplicas defines the maximum amount of firewall replicas to be defined.
 	// It does not make sense to allow large values here as it wastes a lot of machines.
 	FirewallMaxReplicas = 4
