@@ -187,6 +187,11 @@ func (c *controller) createFirewall(r *controllers.Ctx[*v2.Firewall]) (*models.V
 		Tags:        tags,
 	}
 
+	if ref != nil {
+		// place the replicas of a set in different racks if possible
+		createRequest.PlacementTags = []string{v2.FirewallSetTag(ref.Name)}
+	}
+
 	resp, err := c.c.GetMetal().Firewall().AllocateFirewall(firewall.NewAllocateFirewallParams().WithBody(createRequest).WithContext(r.Ctx), nil)
 	if err != nil {
 		r.Log.Error(err, "error creating firewall")

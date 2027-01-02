@@ -85,6 +85,26 @@ func Test_firewallValidator_ValidateCreate(t *testing.T) {
 			},
 		},
 		{
+			name: "longest distance step",
+			mutateFn: func(f *v2.Firewall) *v2.Firewall {
+				f.Spec.DistanceStep = 9
+				return f
+			},
+			wantErr: nil,
+		},
+		{
+			name: "distance step is too long",
+			mutateFn: func(f *v2.Firewall) *v2.Firewall {
+				f.Spec.DistanceStep = 10
+				return f
+			},
+			wantErr: &apierrors.StatusError{
+				ErrStatus: metav1.Status{
+					Message: ` "firewall-123" is invalid: spec.distanceStep: Invalid value: 10: distance step must be between 1 and 9`,
+				},
+			},
+		},
+		{
 			name: "invalid allowed network egress cidr",
 			mutateFn: func(f *v2.Firewall) *v2.Firewall {
 				f.Spec.AllowedNetworks = v2.AllowedNetworks{

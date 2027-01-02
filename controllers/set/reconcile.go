@@ -30,9 +30,11 @@ func (c *controller) Reconcile(r *controllers.Ctx[*v2.FirewallSet]) error {
 	ownedFirewalls = append(ownedFirewalls, adoptions...)
 
 	// we sort for distance orchestration and for scale down deletion
-	// - the most important firewall will get the shortest distance to attract all the traffic
+	// - the most important firewall will get the shortest distance to attract all the traffic (see nextDistances)
 	// - the least important at the end of the slice can be popped off for deletion on scale down
 	v2.SortFirewallsByImportance(ownedFirewalls)
+
+	distances := nextDistances(ownedFirewalls, r.Target.Spec.Distance)
 
 	for i, ownedFw := range ownedFirewalls {
 		fw := &v2.Firewall{}
@@ -43,33 +45,10 @@ func (c *controller) Reconcile(r *controllers.Ctx[*v2.FirewallSet]) error {
 
 		fw.Spec = r.Target.Spec.Template.Spec
 
-		// stagger firewall replicas to achieve active/standby behavior
-		//
-		// we give the most important firewall the shortest distance within a set
-		// this firewall attracts the traffic within the replica set
-		//
-		// the second most important firewall gets a longer distance
-		// such that it takes over the traffic in case the first replica dies
-		// (first-level backup)
-		//
-		// the rest of the firewalls get an even higher distance
-		// (third-level backup)
-		// one of them moves up on next set sync after deletion of the "active" replica
-		var distance v2.FirewallDistance
-		switch i {
-		case 0:
-			distance = r.Target.Spec.Distance + 0
-		case 1:
-			distance = r.Target.Spec.Distance + 1
-		default:
-			distance = r.Target.Spec.Distance + 2
-		}
-
-		if distance > v2.FirewallLongestDistance {
-			distance = v2.FirewallLongestDistance
-		}
+		distance := distances[i]
 
 		fw.Distance = distance
+		fw.Replicas = r.Target.Spec.Replicas
 
 		err = c.c.GetSeedClient().Update(r.Ctx, fw, &client.UpdateOptions{})
 		if err != nil {
@@ -81,11 +60,15 @@ func (c *controller) Reconcile(r *controllers.Ctx[*v2.FirewallSet]) error {
 
 	currentAmount := len(ownedFirewalls)
 
-	if currentAmount < r.Target.Spec.Replicas {
+	if currentAmount < r.Target.Spec.Replicas && blocksStandby(ownedFirewalls) {
+		// both firewalls would attract traffic, which breaks the connections of the cluster
+		r.Log.Info("not adding a standby because an existing firewall does not support distances", "current", currentAmount, "want", r.Target.Spec.Replicas)
+		c.recorder.Eventf(r.Target, nil, corev1.EventTypeWarning, "StandbyBlocked", "creating firewall", "not adding a standby because an existing firewall does not support distances, update the firewall-controller first")
+	} else if currentAmount < r.Target.Spec.Replicas {
 		r.Log.Info("scale up", "current", currentAmount, "want", r.Target.Spec.Replicas)
 
 		for i := currentAmount; i < r.Target.Spec.Replicas; i++ {
-			fw, err := c.createFirewall(r)
+			fw, err := c.createFirewall(r, targetDistance(r.Target.Spec.Distance, i))
 			if err != nil {
 				return err
 			}
@@ -125,7 +108,7 @@ func pop[E any](slice []E) (E, []E) {
 	return slice[len(slice)-1], slice[:len(slice)-1]
 }
 
-func (c *controller) createFirewall(r *controllers.Ctx[*v2.FirewallSet]) (*v2.Firewall, error) {
+func (c *controller) createFirewall(r *controllers.Ctx[*v2.FirewallSet], distance v2.FirewallDistance) (*v2.Firewall, error) {
 	uuid, err := uuid.NewUUID()
 	if err != nil {
 		return nil, err
@@ -163,7 +146,8 @@ func (c *controller) createFirewall(r *controllers.Ctx[*v2.FirewallSet]) (*v2.Fi
 	fw := &v2.Firewall{
 		ObjectMeta: *meta,
 		Spec:       r.Target.Spec.Template.Spec,
-		Distance:   r.Target.Spec.Distance,
+		Distance:   distance,
+		Replicas:   r.Target.Spec.Replicas,
 	}
 
 	err = c.c.GetSeedClient().Create(r.Ctx, fw, &client.CreateOptions{})

@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/stretchr/testify/mock"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	corev1 "k8s.io/api/core/v1"
@@ -817,6 +818,63 @@ var _ = Context("integration test", Ordered, func() {
 					Expect(cond.Message).To(Equal(fmt.Sprintf("Controller has configured the specified distance %d.", v2.FirewallRollingUpdateSetDistance)))
 				})
 
+				Context("the traffic moves to the new generation", Ordered, func() {
+					var (
+						oldFw *v2.Firewall
+
+						// simulating a firewall-controller that configures its distance
+						confirm = func(name string, distance v2.FirewallDistance) {
+							Eventually(func() error {
+								mon := &v2.FirewallMonitor{}
+								if err := k8sClient.Get(ctx, client.ObjectKey{Namespace: namespaceName, Name: name}, mon); err != nil {
+									return err
+								}
+								mon.ControllerStatus = &v2.ControllerStatus{
+									Updated:           metav1.NewTime(time.Now()),
+									SeedUpdated:       metav1.NewTime(time.Now()),
+									Distance:          distance,
+									DistanceSupported: true,
+								}
+								return k8sClient.Update(ctx, mon)
+							}, 5*time.Second, interval).Should(Succeed())
+						}
+
+						distanceOf = func(name string) func() v2.FirewallDistance {
+							return func() v2.FirewallDistance {
+								fw := &v2.Firewall{}
+								Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: namespaceName, Name: name}, fw)).To(Succeed())
+								Expect(fw.DeletionTimestamp).To(BeNil())
+								return fw.Distance
+							}
+						}
+					)
+
+					It("should move back the old firewall first", func() {
+						list := &v2.FirewallList{}
+						Expect(k8sClient.List(ctx, list, client.InNamespace(namespaceName))).To(Succeed())
+						Expect(list.Items).To(HaveLen(2))
+						for _, item := range list.Items {
+							if item.Name != fw.Name {
+								oldFw = item.DeepCopy()
+							}
+						}
+						Expect(oldFw).NotTo(BeNil())
+
+						Eventually(distanceOf(oldFw.Name), 15*time.Second, interval).Should(Equal(v2.FirewallLongestDistance))
+					})
+
+					It("should wait for the confirmation of the old firewall", func() {
+						Consistently(distanceOf(fw.Name), 2*time.Second, interval).Should(Equal(v2.FirewallRollingUpdateSetDistance))
+						confirm(oldFw.Name, v2.FirewallLongestDistance)
+						Eventually(distanceOf(fw.Name), 15*time.Second, interval).Should(Equal(v2.FirewallShortestDistance))
+					})
+
+					It("should keep the old firewall until the new one has confirmed", func() {
+						Consistently(distanceOf(oldFw.Name), 2*time.Second, interval).Should(Equal(v2.FirewallLongestDistance))
+						confirm(fw.Name, v2.FirewallShortestDistance)
+					})
+				})
+
 				Context("the old generation disappears", Ordered, func() {
 					var (
 						fw  *v2.Firewall
@@ -859,6 +917,31 @@ var _ = Context("integration test", Ordered, func() {
 								return set.Spec.Distance
 							}).Within(5 * time.Second).ProbeEvery(interval).Should(Equal(v2.FirewallShortestDistance))
 							Expect(set.Spec.Distance).To(Equal(v2.FirewallShortestDistance))
+						})
+
+						It("should apply another distance step without replacing the firewall", func() {
+							Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(fw), fw)).To(Succeed())
+							Expect(fw.Spec.DistanceStep).To(Equal(v2.FirewallDefaultDistanceStep))
+							Expect(fw.Replicas).To(Equal(1))
+
+							deploy := &v2.FirewallDeployment{}
+							Expect(retry.RetryOnConflict(retry.DefaultRetry, func() error {
+								if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(deployment()), deploy); err != nil {
+									return err
+								}
+								deploy.Spec.Template.Spec.DistanceStep = v2.FirewallMaxDistanceStep
+								return k8sClient.Update(ctx, deploy)
+							})).To(Succeed())
+
+							Eventually(func() uint8 {
+								Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(fw), fw)).To(Succeed())
+								return fw.Spec.DistanceStep
+							}, 15*time.Second, interval).Should(Equal(v2.FirewallMaxDistanceStep))
+
+							sets := &v2.FirewallSetList{}
+							Expect(k8sClient.List(ctx, sets, client.InNamespace(namespaceName))).To(Succeed())
+							Expect(sets.Items).To(HaveLen(1))
+							Expect(sets.Items[0].Name).To(Equal(set.Name))
 						})
 					})
 				})

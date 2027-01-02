@@ -42,6 +42,11 @@ type Firewall struct {
 	// Distance defines the as-path length of a firewall.
 	// This field is typically orchestrated by the deployment controller.
 	Distance FirewallDistance `json:"distance"`
+
+	// Replicas is the amount of firewalls that the firewall set of this firewall should have.
+	// With more than one, the firewall-controller preserves the source ports of connections with a static egress ip, such
+	// that they survive a failover. This field is orchestrated by the set controller.
+	Replicas int `json:"replicas,omitempty"`
 }
 
 // FirewallSpec defines parameters for the firewall creation along with configuration for the firewall-controller.
@@ -75,6 +80,12 @@ type FirewallSpec struct {
 	InternalPrefixes []string `json:"internalPrefixes,omitempty"`
 	// EgressRules contains egress rules configured for this firewall.
 	EgressRules []EgressRuleSNAT `json:"egressRules,omitempty"`
+
+	// DistanceStep is the amount of hops by which the firewall-controller extends the as-path per distance.
+	// It depends on the topology of the partition: 1 is sufficient if all firewalls of a cluster are in the same rack,
+	// 5 if they are in different racks and 9 if they are in different pods that are connected by super-spines.
+	// It has no effect on the longest distance, which always has the same as-path length. Defaults to 5.
+	DistanceStep uint8 `json:"distanceStep,omitempty"`
 
 	// Interval on which rule reconciliation by the firewall-controller should happen.
 	Interval string `json:"interval,omitempty"`

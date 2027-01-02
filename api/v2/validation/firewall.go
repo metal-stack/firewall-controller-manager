@@ -92,6 +92,11 @@ func validateFirewallSpec(f *v2.FirewallSpec, fldPath *field.Path) field.ErrorLi
 		}
 	}
 
+	// zero means that the default is used
+	if f.DistanceStep > v2.FirewallMaxDistanceStep {
+		allErrs = append(allErrs, field.Invalid(fldPath.Child("distanceStep"), f.DistanceStep, fmt.Sprintf("distance step must be between %d and %d", v2.FirewallMinDistanceStep, v2.FirewallMaxDistanceStep)))
+	}
+
 	_, err = url.ParseRequestURI(f.ControllerURL)
 	if err != nil {
 		allErrs = append(allErrs, field.Invalid(fldPath.Child("controllerURL"), f.ControllerURL, "url must be parsable http url"))
